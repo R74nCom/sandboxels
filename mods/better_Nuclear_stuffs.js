@@ -282,6 +282,14 @@
                 pixel.temp += demandDeficit * BN_UNMET_DEMAND_HEAT_PER_UNIT;
             }
 
+            // Trigger failure as soon as the threshold is reached, before
+            // passive cooling or a higher vanilla phase-change threshold runs.
+            if (pixel.temp >= BN_FAILURE_TEMP) {
+                pixel._bnFailed = true;
+                bnTriggerReactorFailure(pixel);
+                return;
+            }
+
             if (typeof pixelTempCheck === "function") {
                 pixelTempCheck(pixel);
             }
@@ -296,11 +304,6 @@
             // Higher-temperature fuel supplies longer/more frequent charge
             // pulses through the same electricity system used by other elements.
             bnGenerateElectricity(pixel, overdrive);
-
-            if (pixel.temp >= BN_FAILURE_TEMP) {
-                pixel._bnFailed = true;
-                bnTriggerReactorFailure(pixel);
-            }
         };
 
         uranium._bnNuclearStuffsInstalled = true;
