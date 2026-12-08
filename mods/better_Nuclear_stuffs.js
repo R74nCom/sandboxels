@@ -47,6 +47,7 @@
 
     const BN_COOLER_RATE = 0.8;
     const BN_COOLER_HEAT_RETENTION = 0.15;
+    const BN_FILTER_INTERVAL = 8;
     const BN_WATER_TRANSFER_RATE = 0.004;
     const BN_WATER_TRANSFER_MAX = 0.75;
 
@@ -376,6 +377,60 @@
         bnInstallUraniumBehavior();
     }
 
+    // Electrically activated water filter. It cleans dirty/pool water that
+    // physically touches the filter while the filter is receiving power.
+    // Salt water is intentionally not converted: this is a particulate/dirty
+    // water filter, not a desalination unit.
+    elements.electric_water_filter = {
+        color: ["#5c8790", "#79aab1", "#416b75", "#a4c6c8"],
+        behavior: behaviors.WALL,
+        category: "machines",
+        state: "solid",
+        density: 2800,
+        hardness: 0.75,
+        conduct: 1,
+        insulate: false,
+        bnPowerDemand: 1,
+        desc: "An electrically powered filter that cleans adjacent dirty water. It does not desalinate salt water.",
+        tick: function (pixel) {
+            // Preserve normal Sandboxels electricity propagation through the unit.
+            if (typeof doElectricity === "function") {
+                doElectricity(pixel);
+            }
+
+            if (!pixel.charge) return;
+            if (pixel._bnNextFilterTick !== undefined && pixelTicks < pixel._bnNextFilterTick) return;
+            pixel._bnNextFilterTick = pixelTicks + BN_FILTER_INTERVAL;
+
+            if (!Array.isArray(adjacentCoords)) return;
+
+            // Clean one adjacent water pixel per filter cycle to keep the
+            // machine's throughput predictable and avoid large conversion bursts.
+            for (let i = 0; i < adjacentCoords.length; i++) {
+                const coord = adjacentCoords[i];
+                const x = pixel.x + coord[0];
+                const y = pixel.y + coord[1];
+                if (isEmpty(x, y, true)) continue;
+
+                const target = pixelMap[x] && pixelMap[x][y];
+                if (!target || (target.element !== "dirty_water" && target.element !== "pool_water")) {
+                    continue;
+                }
+
+                const originalTemperature = target.temp;
+                changePixel(target, "water");
+                const cleaned = pixelMap[x] && pixelMap[x][y];
+                if (cleaned && typeof originalTemperature === "number") {
+                    cleaned.temp = originalTemperature;
+                    if (typeof pixelTempCheck === "function") {
+                        pixelTempCheck(cleaned);
+                    }
+                }
+                break;
+            }
+        }
+    };
+
     elements.nuclear_cooler = {
         color: ["#8fcbd8", "#6da9bc", "#b4e2e9"],
         behavior: behaviors.WALL,
@@ -461,6 +516,6 @@
         failureTemperatureC: BN_FAILURE_TEMP,
         fahrenheitToCelsius: BN_FAHRENHEIT_TO_CELSIUS,
         metalProfiles: BN_METAL_PROFILES,
-        version: "0.3.0"
+        version: "0.4.0"
     };
 })();
