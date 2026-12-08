@@ -25,6 +25,7 @@
     const BN_OVERDRIVE_CHARGE = 5.1;
     const BN_NORMAL_OUTPUT_ATTEMPTS = 1;
     const BN_OVERDRIVE_OUTPUT_ATTEMPTS = 3;
+    const BN_ZIRCONIUM_OUTPUT_MULTIPLIER = 1.6;
     const BN_NORMAL_SUPPLY_UNITS = 1;
     const BN_OVERDRIVE_SUPPLY_UNITS = 1.75;
     const BN_DEMAND_SCAN_INTERVAL = 12;
@@ -167,6 +168,23 @@
         return pixel._bnPowerDeficit || 0;
     }
 
+    function bnHasAdjacentZirconiumAlloy(pixel) {
+        if (!Array.isArray(adjacentCoords)) return false;
+
+        for (let i = 0; i < adjacentCoords.length; i++) {
+            const coord = adjacentCoords[i];
+            const x = pixel.x + coord[0];
+            const y = pixel.y + coord[1];
+            if (isEmpty(x, y, true)) continue;
+
+            const neighbor = pixelMap[x] && pixelMap[x][y];
+            if (neighbor && neighbor.element === "zirconium_alloy") {
+                return true;
+            }
+        }
+        return false;
+    }
+
     function bnGenerateElectricity(pixel, overdrive) {
         if (typeof chargePixel !== "function" || typeof doElectricity !== "function") {
             return;
@@ -178,9 +196,12 @@
             const attempts = overdrive
                 ? BN_OVERDRIVE_OUTPUT_ATTEMPTS
                 : BN_NORMAL_OUTPUT_ATTEMPTS;
-            const chargeAmount = overdrive
+            const zirconiumBoost = bnHasAdjacentZirconiumAlloy(pixel)
+                ? BN_ZIRCONIUM_OUTPUT_MULTIPLIER
+                : 1;
+            const chargeAmount = (overdrive
                 ? BN_OVERDRIVE_CHARGE
-                : BN_NORMAL_CHARGE;
+                : BN_NORMAL_CHARGE) * zirconiumBoost;
 
             for (let i = 0; i < attempts; i++) {
                 chargePixel(pixel, chargeAmount);
@@ -366,6 +387,21 @@
                 }
             }
         }
+    };
+
+    // Fictional high-conductivity reactor alloy. In this mod it acts as an
+    // electrical bus material and boosts an adjacent uranium fuel pixel's
+    // charge pulse to represent reduced transmission losses.
+    elements.zirconium_alloy = {
+        color: ["#b9b9a8", "#d0cbb8", "#999f9d", "#c5bda5"],
+        behavior: behaviors.WALL,
+        category: "solids",
+        state: "solid",
+        density: 6500,
+        hardness: 0.72,
+        conduct: 1,
+        insulate: false,
+        desc: "A conductive reactor alloy. When touching uranium, it boosts that fuel pixel's electrical output."
     };
 
     // A non-conductive, static remnant left by a failed fuel cluster.
