@@ -19,10 +19,10 @@
     const BN_FAILURE_TEMP = BN_FAHRENHEIT_TO_CELSIUS(1000);
 
     // These are game-balance values, not real-world reactor measurements.
-    const BN_OVERDRIVE_HEAT_PER_TICK = 0.12;
-    const BN_UNMET_DEMAND_HEAT_PER_UNIT = 0.035;
+    const BN_OVERDRIVE_HEAT_PER_TICK = 0.56;
+    const BN_UNMET_DEMAND_HEAT_PER_UNIT = 0.43;
     const BN_NORMAL_CHARGE = 1.2;
-    const BN_OVERDRIVE_CHARGE = 1.8;
+    const BN_OVERDRIVE_CHARGE = 5.1;
     const BN_NORMAL_OUTPUT_ATTEMPTS = 1;
     const BN_OVERDRIVE_OUTPUT_ATTEMPTS = 3;
     const BN_NORMAL_SUPPLY_UNITS = 1;
