@@ -32,7 +32,7 @@
     // change the values to tune the mod.
 
     const CONFIG = {
-        version: "0.5.2",
+        version: "0.6.0",
 
         temperature: {
             uraniumOverdriveF: 650,
@@ -105,6 +105,8 @@
             // Extra cosmetic debris placed around the blast aftermath.
             aftermathElements: ["smoke", "steam", "ash", "dust"],
             aftermathParticleAttempts: 36,
+            aftermathEnabled: true,
+            explosionEnabled: true,
 
             wreckageElement: "nuclear_wreckage"
         },
@@ -422,6 +424,8 @@
     function createFailureAftermath(x, y) {
         if (typeof tryCreate !== "function") return;
 
+        if (!CONFIG.failure.aftermathEnabled) return;
+
         const elementsToCreate = CONFIG.failure.aftermathElements;
         if (!Array.isArray(elementsToCreate) || !elementsToCreate.length) return;
 
@@ -455,7 +459,7 @@
         // Trigger exactly one Sandboxels explosion per connected fuel cluster.
         // Sandboxels' explodeAt API takes a single element name for its effect.
         if (!clusterAlreadyAnnounced) {
-            if (typeof explodeAt === "function") {
+            if (CONFIG.failure.explosionEnabled && typeof explodeAt === "function") {
                 explodeAt(
                     uraniumPixel.x,
                     uraniumPixel.y,
@@ -740,6 +744,383 @@
     }
 
     // =====================================================================
+    // 14. IN-GAME SETTINGS
+    // =====================================================================
+    // These controls are added to Sandboxels' existing Settings menu.
+    // Values are stored in Sandboxels' own settings object/localStorage.
+
+    function syncTemperatureSettings() {
+        TEMPERATURE.uraniumOverdriveC =
+            fahrenheitToCelsius(CONFIG.temperature.uraniumOverdriveF);
+        TEMPERATURE.reactorFailureC =
+            fahrenheitToCelsius(CONFIG.temperature.reactorFailureF);
+    }
+
+    function getSandboxSettings() {
+        if (typeof settings !== "undefined" && settings) return settings;
+        return window.settings || null;
+    }
+
+    function saveNuclearSetting(key, value) {
+        const savedSettings = getSandboxSettings();
+        if (!savedSettings) return;
+        savedSettings["bn_" + key] = value;
+        if (typeof saveSettings === "function") saveSettings();
+    }
+
+    function getNuclearSetting(key, fallback) {
+        const savedSettings = getSandboxSettings();
+        if (!savedSettings) return fallback;
+        const value = savedSettings["bn_" + key];
+        return value === undefined ? fallback : value;
+    }
+
+    const GAME_SETTINGS = [
+        {
+            key: "overdriveF",
+            label: "Uranium overdrive temperature",
+            type: "range",
+            min: 400, max: 900, step: 10, unit: " °F",
+            get: () => CONFIG.temperature.uraniumOverdriveF,
+            set: value => {
+                CONFIG.temperature.uraniumOverdriveF = value;
+                if (CONFIG.temperature.reactorFailureF <= value) {
+                    CONFIG.temperature.reactorFailureF = Math.min(1500, value + 50);
+                }
+                syncTemperatureSettings();
+            }
+        },
+        {
+            key: "failureF",
+            label: "Reactor failure temperature",
+            type: "range",
+            min: 600, max: 1500, step: 10, unit: " °F",
+            get: () => CONFIG.temperature.reactorFailureF,
+            set: value => {
+                CONFIG.temperature.reactorFailureF = value;
+                if (CONFIG.temperature.uraniumOverdriveF >= value) {
+                    CONFIG.temperature.uraniumOverdriveF = Math.max(400, value - 50);
+                }
+                syncTemperatureSettings();
+            }
+        },
+        {
+            key: "overdriveHeat",
+            label: "Overdrive heating rate",
+            type: "range",
+            min: 0.05, max: 2.5, step: 0.05,
+            get: () => CONFIG.uranium.overdriveHeatPerTick,
+            set: value => { CONFIG.uranium.overdriveHeatPerTick = value; }
+        },
+        {
+            key: "demandHeat",
+            label: "Unmet power-demand heating",
+            type: "range",
+            min: 0, max: 2, step: 0.05,
+            get: () => CONFIG.uranium.unmetDemandHeatPerUnit,
+            set: value => { CONFIG.uranium.unmetDemandHeatPerUnit = value; }
+        },
+        {
+            key: "normalOutput",
+            label: "Normal electricity output",
+            type: "range",
+            min: 0.2, max: 3, step: 0.1,
+            get: () => CONFIG.uranium.normalElectricityCharge,
+            set: value => { CONFIG.uranium.normalElectricityCharge = value; }
+        },
+        {
+            key: "overdriveOutput",
+            label: "Overdrive electricity output",
+            type: "range",
+            min: 1, max: 10, step: 0.1,
+            get: () => CONFIG.uranium.overdriveElectricityCharge,
+            set: value => { CONFIG.uranium.overdriveElectricityCharge = value; }
+        },
+        {
+            key: "coolerRate",
+            label: "Powered cooler strength",
+            type: "range",
+            min: 0.1, max: 3, step: 0.1,
+            get: () => CONFIG.cooler.coolingPerTick,
+            set: value => { CONFIG.cooler.coolingPerTick = value; }
+        },
+        {
+            key: "filterSpeed",
+            label: "Water filter interval",
+            type: "range",
+            min: 1, max: 30, step: 1, unit: " ticks",
+            get: () => CONFIG.filter.processingIntervalTicks,
+            set: value => { CONFIG.filter.processingIntervalTicks = value; }
+        },
+        {
+            key: "explosionRadius",
+            label: "Failure effect radius",
+            type: "range",
+            min: 8, max: 40, step: 1,
+            get: () => CONFIG.failure.effectRadius,
+            set: value => { CONFIG.failure.effectRadius = value; }
+        },
+        {
+            key: "aftermathParticles",
+            label: "Aftermath particle amount",
+            type: "range",
+            min: 0, max: 100, step: 2,
+            get: () => CONFIG.failure.aftermathParticleAttempts,
+            set: value => { CONFIG.failure.aftermathParticleAttempts = value; }
+        },
+        {
+            key: "explosionElement",
+            label: "Explosion effect element",
+            type: "select",
+            choices: [
+                ["fire", "Fire"],
+                ["smoke", "Smoke"],
+                ["plasma", "Plasma"]
+            ],
+            get: () => CONFIG.failure.explosionElement,
+            set: value => { CONFIG.failure.explosionElement = value; }
+        },
+        {
+            key: "explosionEnabled",
+            label: "Enable main failure effect",
+            type: "checkbox",
+            get: () => CONFIG.failure.explosionEnabled,
+            set: value => { CONFIG.failure.explosionEnabled = value; }
+        },
+        {
+            key: "aftermathEnabled",
+            label: "Enable smoke / ash aftermath",
+            type: "checkbox",
+            get: () => CONFIG.failure.aftermathEnabled,
+            set: value => { CONFIG.failure.aftermathEnabled = value; }
+        }
+    ];
+
+    function installNuclearSettingsMenu() {
+        const settingsMenu = document.getElementById("settingsMenu");
+        if (!settingsMenu || settingsMenu.querySelector("#betterNuclearSettings")) return;
+
+        const menuText = settingsMenu.querySelector(".menuText");
+        if (!menuText) return;
+
+        const panel = document.createElement("section");
+        panel.id = "betterNuclearSettings";
+        panel.innerHTML = '<h3>Better Nuclear Stuffs</h3><p class="bnSettingsHint">Reactor, power, cooling, filtering, and failure-effect tuning. Changes save automatically.</p>';
+
+        const style = document.createElement("style");
+        style.textContent = `
+            #betterNuclearSettings {
+                margin-top: 1.2em;
+                padding: 0.9em;
+                border: 1px solid #53616a;
+                border-radius: 8px;
+                background: rgba(70, 90, 100, 0.12);
+                text-align: left;
+            }
+            #betterNuclearSettings h3 { margin: 0 0 0.35em; }
+            #betterNuclearSettings .bnSettingsHint {
+                margin: 0 0 0.8em;
+                opacity: 0.8;
+                font-size: 0.9em;
+            }
+            #betterNuclearSettings .bnSettingRow {
+                display: grid;
+                grid-template-columns: minmax(9em, 1fr) minmax(8em, 1fr) 4.5em;
+                gap: 0.6em;
+                align-items: center;
+                padding: 0.35em 0;
+                border-top: 1px solid rgba(140, 160, 170, 0.18);
+                font-size: 0.92em;
+            }
+            #betterNuclearSettings input[type="range"] { width: 100%; min-width: 0; }
+            #betterNuclearSettings select { max-width: 100%; }
+            #betterNuclearSettings .bnSettingValue {
+                text-align: right;
+                font-variant-numeric: tabular-nums;
+                opacity: 0.9;
+            }
+            #betterNuclearSettings .bnSettingsGroup {
+                margin: 0.9em 0 0.25em;
+                font-weight: bold;
+                color: #a9d5df;
+            }
+            #betterNuclearSettings .bnSettingsActions {
+                display: flex;
+                justify-content: flex-end;
+                margin-top: 0.8em;
+            }
+            #betterNuclearSettings .bnResetButton {
+                padding: 0.4em 0.8em;
+                border: 1px solid #77858c;
+                border-radius: 5px;
+                background: #303b40;
+                color: inherit;
+                cursor: pointer;
+            }
+            @media (max-width: 520px) {
+                #betterNuclearSettings .bnSettingRow {
+                    grid-template-columns: 1fr 1fr 3.8em;
+                    gap: 0.35em;
+                    font-size: 0.84em;
+                }
+            }
+        `;
+        document.head.appendChild(style);
+
+        const groups = {
+            overdriveF: "Reactor & Power",
+            explosionRadius: "Failure Effects"
+        };
+
+        function renderValue(option, value) {
+            if (option.type === "checkbox") return value ? "ON" : "OFF";
+            if (option.type === "select") {
+                const choice = option.choices.find(item => item[0] === value);
+                return choice ? choice[1] : value;
+            }
+            return String(value) + (option.unit || "");
+        }
+
+        function refreshControls() {
+            for (const option of GAME_SETTINGS) {
+                const control = panel.querySelector('[data-setting="' + option.key + '"]');
+                if (!control) continue;
+                const value = option.get();
+                if (option.type === "checkbox") {
+                    control.checked = !!value;
+                } else {
+                    control.value = value;
+                }
+                const output = panel.querySelector('[data-value="' + option.key + '"]');
+                if (output) output.textContent = renderValue(option, value);
+            }
+        }
+
+        function addGroup(title) {
+            const heading = document.createElement("div");
+            heading.className = "bnSettingsGroup";
+            heading.textContent = title;
+            panel.appendChild(heading);
+        }
+
+        GAME_SETTINGS.forEach((option, index) => {
+            if (groups[option.key]) addGroup(groups[option.key]);
+
+            const row = document.createElement("label");
+            row.className = "bnSettingRow";
+
+            const title = document.createElement("span");
+            title.textContent = option.label;
+            row.appendChild(title);
+
+            let control;
+            if (option.type === "select") {
+                control = document.createElement("select");
+                option.choices.forEach(choice => {
+                    const item = document.createElement("option");
+                    item.value = choice[0];
+                    item.textContent = choice[1];
+                    control.appendChild(item);
+                });
+            } else if (option.type === "checkbox") {
+                control = document.createElement("input");
+                control.type = "checkbox";
+            } else {
+                control = document.createElement("input");
+                control.type = "range";
+                control.min = option.min;
+                control.max = option.max;
+                control.step = option.step;
+            }
+
+            control.dataset.setting = option.key;
+            control.addEventListener(option.type === "range" ? "input" : "change", function () {
+                let value = option.type === "checkbox" ? control.checked :
+                    option.type === "select" ? control.value : Number(control.value);
+
+                if (option.type === "range") {
+                    value = Math.min(option.max, Math.max(option.min, value));
+                }
+
+                option.set(value);
+                saveNuclearSetting(option.key, value);
+                refreshControls();
+
+                // Store any automatically adjusted paired temperature setting.
+                if (option.key === "overdriveF") {
+                    saveNuclearSetting("failureF", CONFIG.temperature.reactorFailureF);
+                } else if (option.key === "failureF") {
+                    saveNuclearSetting("overdriveF", CONFIG.temperature.uraniumOverdriveF);
+                }
+            });
+
+            row.appendChild(control);
+
+            const output = document.createElement("span");
+            output.className = "bnSettingValue";
+            output.dataset.value = option.key;
+            row.appendChild(output);
+
+            panel.appendChild(row);
+        });
+
+        const actions = document.createElement("div");
+        actions.className = "bnSettingsActions";
+        const reset = document.createElement("button");
+        reset.type = "button";
+        reset.className = "bnResetButton";
+        reset.textContent = "Reset nuclear settings";
+        reset.addEventListener("click", function () {
+            const savedSettings = getSandboxSettings();
+            GAME_SETTINGS.forEach(option => {
+                if (savedSettings) delete savedSettings["bn_" + option.key];
+            });
+            CONFIG.temperature.uraniumOverdriveF = 650;
+            CONFIG.temperature.reactorFailureF = 1000;
+            CONFIG.uranium.overdriveHeatPerTick = 0.56;
+            CONFIG.uranium.unmetDemandHeatPerUnit = 0.43;
+            CONFIG.uranium.normalElectricityCharge = 1.2;
+            CONFIG.uranium.overdriveElectricityCharge = 5.1;
+            CONFIG.cooler.coolingPerTick = 0.8;
+            CONFIG.filter.processingIntervalTicks = 8;
+            CONFIG.failure.effectRadius = 26;
+            CONFIG.failure.aftermathParticleAttempts = 36;
+            CONFIG.failure.explosionElement = "fire";
+            CONFIG.failure.explosionEnabled = true;
+            CONFIG.failure.aftermathEnabled = true;
+            syncTemperatureSettings();
+            if (typeof saveSettings === "function") saveSettings();
+            refreshControls();
+        });
+        actions.appendChild(reset);
+        panel.appendChild(actions);
+        menuText.appendChild(panel);
+
+        // Load saved preferences into the live configuration.
+        GAME_SETTINGS.forEach(option => {
+            const saved = getNuclearSetting(option.key, option.get());
+            if (option.type === "checkbox") option.set(!!saved);
+            else if (option.type === "select") option.set(saved);
+            else {
+                const numeric = Number(saved);
+                if (Number.isFinite(numeric)) {
+                    option.set(Math.min(option.max, Math.max(option.min, numeric)));
+                }
+            }
+        });
+        syncTemperatureSettings();
+        refreshControls();
+    }
+
+    function scheduleNuclearSettingsMenu() {
+        if (typeof runAfterLoad === "function") {
+            runAfterLoad(installNuclearSettingsMenu);
+        } else {
+            installNuclearSettingsMenu();
+        }
+    }
+
+    // =====================================================================
     // 14. PUBLIC MOD INFORMATION
     // =====================================================================
 
@@ -764,6 +1145,7 @@
 
     registerElements();
     scheduleUraniumInstallation();
+    scheduleNuclearSettingsMenu();
     publishModInfo();
 
 })();
