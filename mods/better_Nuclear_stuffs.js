@@ -32,7 +32,7 @@
     // change the values to tune the mod.
 
     const CONFIG = {
-        version: "0.5.0",
+        version: "0.5.1",
 
         temperature: {
             uraniumOverdriveF: 650,
@@ -47,7 +47,11 @@
             overdriveElectricityCharge: 5.1,
 
             normalOutputAttempts: 1,
-            overdriveOutputAttempts: 3
+            overdriveOutputAttempts: 3,
+
+            // Uranium must be conductive for chargePixel() to let it generate
+            // electricity. This is the minimum conductivity used by this mod.
+            electricityConductivity: 1
         },
 
         power: {
@@ -460,6 +464,13 @@
         }
 
         // Preserve the tick function installed by Sandboxels and other mods.
+        // chargePixel() refuses to charge elements without conductivity.
+        // Guarantee that the uranium generator has the configured minimum.
+        uraniumElement.conduct = Math.max(
+            typeof uraniumElement.conduct === "number" ? uraniumElement.conduct : 0,
+            CONFIG.uranium.electricityConductivity
+        );
+
         const previousUraniumTick = uraniumElement.tick;
 
         uraniumElement.tick = function (pixel) {
@@ -527,7 +538,29 @@
     }
 
     // =====================================================================
-    // 10. POWERED WATER FILTER
+    // 10. SHARED POWERED-MACHINE ELECTRICITY
+    // =====================================================================
+
+    function advancePoweredMachineElectricity(pixel) {
+        // Capture the incoming pulse BEFORE doDefaults/doElectricity runs.
+        // Sandboxels reduces charge during propagation, so checking afterward
+        // can miss a short pulse that was present at the start of this tick.
+        const receivedPower = !!pixel.charge;
+
+        // doDefaults is the normal Sandboxels helper for machine pixels. It
+        // handles electricity plus the usual heat/burning/air updates.
+        if (typeof doDefaults === "function") {
+            doDefaults(pixel);
+        }
+        else if (typeof doElectricity === "function") {
+            doElectricity(pixel);
+        }
+
+        return receivedPower || !!pixel.charge;
+    }
+
+    // =====================================================================
+    // 11. POWERED WATER FILTER
     // =====================================================================
 
     function cleanOneAdjacentWaterPixel(filterPixel) {
@@ -557,13 +590,8 @@
     }
 
     function tickElectricWaterFilter(pixel) {
-        // Pass power onward using Sandboxels' standard electricity system.
-        if (typeof doElectricity === "function") {
-            doElectricity(pixel);
-        }
-
-        // No active charge means no filtering.
-        if (!pixel.charge) return;
+        // Read the incoming pulse before Sandboxels consumes/propagates it.
+        if (!advancePoweredMachineElectricity(pixel)) return;
 
         const processingIsDue =
             pixel._bnNextFilterTick === undefined ||
@@ -578,7 +606,7 @@
     }
 
     // =====================================================================
-    // 11. POWERED COOLER
+    // 12. POWERED COOLER
     // =====================================================================
 
     function coolAdjacentPixels(coolerPixel) {
@@ -606,17 +634,13 @@
     }
 
     function tickNuclearCooler(pixel) {
-        // Pass power onward using Sandboxels' standard electricity system.
-        if (typeof doElectricity === "function") {
-            doElectricity(pixel);
-        }
-
-        if (!pixel.charge) return;
+        // Read the incoming pulse before Sandboxels consumes/propagates it.
+        if (!advancePoweredMachineElectricity(pixel)) return;
         coolAdjacentPixels(pixel);
     }
 
     // =====================================================================
-    // 12. SANDBOXELS ELEMENT DEFINITIONS
+    // 13. SANDBOXELS ELEMENT DEFINITIONS
     // =====================================================================
     // Change visual appearance and core Sandboxels properties here.
     // Gameplay tuning values are kept in CONFIG above.
@@ -678,7 +702,7 @@
     }
 
     // =====================================================================
-    // 13. PUBLIC MOD INFORMATION
+    // 14. PUBLIC MOD INFORMATION
     // =====================================================================
 
     function publishModInfo() {
@@ -697,7 +721,7 @@
     }
 
     // =====================================================================
-    // 14. STARTUP
+    // 15. STARTUP
     // =====================================================================
 
     registerElements();
