@@ -96,9 +96,9 @@
         },
 
         failure: {
-            // Visual Sandboxels pixel effect only.
-            effectRadius: 18,
-            effectElements: ["fire", "smoke", "steam"],
+            // Dramatic, fictional Sandboxels rupture visuals.
+            effectRadius: 26,
+            effectElements: ["fire", "smoke", "steam", "ash", "dust"],
             wreckageElement: "nuclear_wreckage"
         },
 
@@ -435,11 +435,17 @@
             );
         }
 
-        const x = uraniumPixel.x;
-        const y = uraniumPixel.y;
+        // Collapse the whole connected fuel cluster into hot wreckage.
+        // This is a game-state effect: it does not model real-world blast physics.
+        for (let i = 0; i < fuelCluster.length; i++) {
+            const fuelPixel = fuelCluster[i];
+            if (!isPixelStillPresent(fuelPixel) || fuelPixel.element !== "uranium") {
+                continue;
+            }
 
-        if (pixelMap[x] && pixelMap[x][y] === uraniumPixel) {
-            changePixel(uraniumPixel, CONFIG.failure.wreckageElement);
+            const x = fuelPixel.x;
+            const y = fuelPixel.y;
+            changePixel(fuelPixel, CONFIG.failure.wreckageElement);
 
             const wreckagePixel = pixelMap[x] && pixelMap[x][y];
             if (wreckagePixel && typeof wreckagePixel.temp === "number") {
