@@ -32,7 +32,7 @@
     // change the values to tune the mod.
 
     const CONFIG = {
-        version: "0.5.1",
+        version: "0.5.2",
 
         temperature: {
             uraniumOverdriveF: 650,
@@ -98,7 +98,14 @@
         failure: {
             // Dramatic, fictional Sandboxels rupture visuals.
             effectRadius: 26,
-            effectElements: ["fire", "smoke", "steam", "ash", "dust"],
+
+            // explodeAt() accepts one element name, not an array.
+            explosionElement: "fire",
+
+            // Extra cosmetic debris placed around the blast aftermath.
+            aftermathElements: ["smoke", "steam", "ash", "dust"],
+            aftermathParticleAttempts: 36,
+
             wreckageElement: "nuclear_wreckage"
         },
 
@@ -412,6 +419,25 @@
         return [sourcePixel];
     }
 
+    function createFailureAftermath(x, y) {
+        if (typeof tryCreate !== "function") return;
+
+        const elementsToCreate = CONFIG.failure.aftermathElements;
+        if (!Array.isArray(elementsToCreate) || !elementsToCreate.length) return;
+
+        // Scatter a modest number of cosmetic particles through the effect
+        // area. tryCreate safely skips occupied or out-of-bounds positions.
+        for (let i = 0; i < CONFIG.failure.aftermathParticleAttempts; i++) {
+            const angle = Math.random() * Math.PI * 2;
+            const distance = Math.sqrt(Math.random()) * CONFIG.failure.effectRadius;
+            const particleX = Math.round(x + Math.cos(angle) * distance);
+            const particleY = Math.round(y + Math.sin(angle) * distance);
+            const element = elementsToCreate[i % elementsToCreate.length];
+
+            tryCreate(element, particleX, particleY);
+        }
+    }
+
     function triggerReactorFailure(uraniumPixel) {
         if (uraniumPixel._bnFailureHandled) return;
         uraniumPixel._bnFailureHandled = true;
@@ -423,20 +449,26 @@
 
         for (let i = 0; i < fuelCluster.length; i++) {
             fuelCluster[i]._bnFailureAnnounced = true;
+            fuelCluster[i]._bnFailureHandled = true;
         }
 
-        // One visual rupture effect is triggered for each connected fuel cluster.
-        if (!clusterAlreadyAnnounced && typeof explodeAt === "function") {
-            explodeAt(
-                uraniumPixel.x,
-                uraniumPixel.y,
-                CONFIG.failure.effectRadius,
-                CONFIG.failure.effectElements
-            );
+        // Trigger exactly one Sandboxels explosion per connected fuel cluster.
+        // Sandboxels' explodeAt API takes a single element name for its effect.
+        if (!clusterAlreadyAnnounced) {
+            if (typeof explodeAt === "function") {
+                explodeAt(
+                    uraniumPixel.x,
+                    uraniumPixel.y,
+                    CONFIG.failure.effectRadius,
+                    CONFIG.failure.explosionElement
+                );
+            }
+
+            createFailureAftermath(uraniumPixel.x, uraniumPixel.y);
         }
 
-        // Collapse the whole connected fuel cluster into hot wreckage.
-        // This is a game-state effect: it does not model real-world blast physics.
+        // Collapse the whole connected fuel cluster into hot game wreckage.
+        // This is a fictional game effect, not a real-world blast simulation.
         for (let i = 0; i < fuelCluster.length; i++) {
             const fuelPixel = fuelCluster[i];
             if (!isPixelStillPresent(fuelPixel) || fuelPixel.element !== "uranium") {
