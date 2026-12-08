@@ -25,7 +25,22 @@
     const BN_OVERDRIVE_CHARGE = 5.1;
     const BN_NORMAL_OUTPUT_ATTEMPTS = 1;
     const BN_OVERDRIVE_OUTPUT_ATTEMPTS = 3;
-    const BN_ZIRCONIUM_OUTPUT_MULTIPLIER = 1.6;
+    // Fictional balance profiles for conductive construction metals.
+    // These modifiers affect this mod's reactor gameplay only; they do not
+    // alter Sandboxels' global conductivity values or other machines.
+    const BN_METAL_PROFILES = {
+        aluminum:       { efficiency: 0.90, heatRate: 1.12, outputRate: 0.90 },
+        copper:         { efficiency: 1.00, heatRate: 1.00, outputRate: 1.00 },
+        gold:           { efficiency: 1.04, heatRate: 0.94, outputRate: 1.06 },
+        silver:         { efficiency: 1.08, heatRate: 0.90, outputRate: 1.10 },
+        iron:           { efficiency: 0.78, heatRate: 1.22, outputRate: 0.82 },
+        steel:          { efficiency: 0.84, heatRate: 1.16, outputRate: 0.88 },
+        bronze:         { efficiency: 0.88, heatRate: 1.10, outputRate: 0.92 },
+        brass:          { efficiency: 0.86, heatRate: 1.12, outputRate: 0.90 },
+        tungsten:       { efficiency: 0.94, heatRate: 1.14, outputRate: 0.98 },
+        titanium:       { efficiency: 0.96, heatRate: 0.88, outputRate: 1.00 },
+        zirconium_alloy:{ efficiency: 1.18, heatRate: 0.72, outputRate: 1.20 }
+    };
     const BN_NORMAL_SUPPLY_UNITS = 1;
     const BN_OVERDRIVE_SUPPLY_UNITS = 1.75;
     const BN_DEMAND_SCAN_INTERVAL = 12;
@@ -168,8 +183,14 @@
         return pixel._bnPowerDeficit || 0;
     }
 
-    function bnHasAdjacentZirconiumAlloy(pixel) {
-        if (!Array.isArray(adjacentCoords)) return false;
+    function bnGetAdjacentMetalProfile(pixel) {
+        if (!Array.isArray(adjacentCoords)) {
+            return { efficiency: 1, heatRate: 1, outputRate: 1 };
+        }
+
+        // The best directly adjacent reactor metal sets the local assembly
+        // profile. This makes the material touching the fuel matter most.
+        let best = { efficiency: 1, heatRate: 1, outputRate: 1, score: 0 };
 
         for (let i = 0; i < adjacentCoords.length; i++) {
             const coord = adjacentCoords[i];
@@ -178,14 +199,26 @@
             if (isEmpty(x, y, true)) continue;
 
             const neighbor = pixelMap[x] && pixelMap[x][y];
-            if (neighbor && neighbor.element === "zirconium_alloy") {
-                return true;
+            if (!neighbor) continue;
+
+            const profile = BN_METAL_PROFILES[neighbor.element];
+            if (!profile) continue;
+
+            const score = profile.efficiency * profile.outputRate / profile.heatRate;
+            if (score > best.score) {
+                best = {
+                    efficiency: profile.efficiency,
+                    heatRate: profile.heatRate,
+                    outputRate: profile.outputRate,
+                    score: score
+                };
             }
         }
-        return false;
+
+        return best;
     }
 
-    function bnGenerateElectricity(pixel, overdrive) {
+    function bnGenerateElectricity(pixel, overdrive, metalProfile) {
         if (typeof chargePixel !== "function" || typeof doElectricity !== "function") {
             return;
         }
@@ -196,12 +229,11 @@
             const attempts = overdrive
                 ? BN_OVERDRIVE_OUTPUT_ATTEMPTS
                 : BN_NORMAL_OUTPUT_ATTEMPTS;
-            const zirconiumBoost = bnHasAdjacentZirconiumAlloy(pixel)
-                ? BN_ZIRCONIUM_OUTPUT_MULTIPLIER
-                : 1;
             const chargeAmount = (overdrive
                 ? BN_OVERDRIVE_CHARGE
-                : BN_NORMAL_CHARGE) * zirconiumBoost;
+                : BN_NORMAL_CHARGE) *
+                metalProfile.efficiency *
+                metalProfile.outputRate;
 
             for (let i = 0; i < attempts; i++) {
                 chargePixel(pixel, chargeAmount);
@@ -294,13 +326,17 @@
             pixel._bnOverdrive = overdrive;
 
             const demandDeficit = bnRefreshPowerDemand(pixel);
+            const metalProfile = bnGetAdjacentMetalProfile(pixel);
 
             if (overdrive) {
-                pixel.temp += BN_OVERDRIVE_HEAT_PER_TICK;
+                pixel.temp += BN_OVERDRIVE_HEAT_PER_TICK * metalProfile.heatRate;
             }
 
             if (demandDeficit > 0) {
-                pixel.temp += demandDeficit * BN_UNMET_DEMAND_HEAT_PER_UNIT;
+                pixel.temp +=
+                    demandDeficit *
+                    BN_UNMET_DEMAND_HEAT_PER_UNIT *
+                    metalProfile.heatRate;
             }
 
             // Trigger failure as soon as the threshold is reached, before
@@ -324,7 +360,7 @@
 
             // Higher-temperature fuel supplies longer/more frequent charge
             // pulses through the same electricity system used by other elements.
-            bnGenerateElectricity(pixel, overdrive);
+            bnGenerateElectricity(pixel, overdrive, metalProfile);
         };
 
         uranium._bnNuclearStuffsInstalled = true;
@@ -389,19 +425,20 @@
         }
     };
 
-    // Fictional high-conductivity reactor alloy. In this mod it acts as an
-    // electrical bus material and boosts an adjacent uranium fuel pixel's
-    // charge pulse to represent reduced transmission losses.
+    // Fictional reactor construction alloy. Its game stats make it the
+    // preferred structural material around the fuel assembly.
     elements.zirconium_alloy = {
         color: ["#b9b9a8", "#d0cbb8", "#999f9d", "#c5bda5"],
         behavior: behaviors.WALL,
         category: "solids",
         state: "solid",
         density: 6500,
-        hardness: 0.72,
+        hardness: 0.88,
         conduct: 1,
         insulate: false,
-        desc: "A conductive reactor alloy. When touching uranium, it boosts that fuel pixel's electrical output."
+        tempHigh: 1800,
+        stateHigh: "molten_metal",
+        desc: "A durable, heat-resistant reactor construction alloy with excellent electrical performance."
     };
 
     // A non-conductive, static remnant left by a failed fuel cluster.
@@ -418,10 +455,12 @@
         desc: "Ruined material left after a reactor failure."
     };
 
+    // Publish the balance table for an in-game inspector or future UI.
     window.betterNuclearStuffs = {
         unstableTemperatureC: BN_UNSTABLE_TEMP,
         failureTemperatureC: BN_FAILURE_TEMP,
         fahrenheitToCelsius: BN_FAHRENHEIT_TO_CELSIUS,
-        version: "0.2.0"
+        metalProfiles: BN_METAL_PROFILES,
+        version: "0.3.0"
     };
 })();
