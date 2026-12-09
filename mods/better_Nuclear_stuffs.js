@@ -69,7 +69,7 @@
             transferRate: 0.004,
             maximumTransferPerNeighbor: 0.75,
 
-            // Water-like elements that can absorb heat from uranium.
+            // Water-like elements that can absorb heat from uranum.
             waterElements: [
                 "water",
                 "salt_water",
