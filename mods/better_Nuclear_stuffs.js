@@ -107,6 +107,13 @@
             aftermathParticleAttempts: 36,
             aftermathEnabled: true,
             explosionEnabled: true,
+            // Hard safety limits prevent a single failure from monopolizing the game loop.
+            maxExplosionRadius: 16,
+            maxFailureEffectRadius: 18,
+            maxFuelPixelsPerFailure: 128,
+            maxAftermathParticlesPerFailure: 24,
+            maxRadiationParticlesPerFailure: 16,
+            maxFalloutParticlesPerFailure: 24,
 
             // Use Sandboxels' built-in radioactive elements for game effects.
             radiationEnabled: true,
@@ -413,7 +420,7 @@
                 function (candidate) {
                     return candidate.element === "uranium";
                 },
-                256
+                CONFIG.failure.maxFuelPixelsPerFailure
             );
 
             if (Array.isArray(fuelPixels) && fuelPixels.length) {
@@ -437,7 +444,8 @@
 
         // Scatter a modest number of cosmetic particles through the effect
         // area. tryCreate safely skips occupied or out-of-bounds positions.
-        for (let i = 0; i < CONFIG.failure.aftermathParticleAttempts; i++) {
+        const particleAttempts = Math.min(CONFIG.failure.aftermathParticleAttempts, CONFIG.failure.maxAftermathParticlesPerFailure);
+        for (let i = 0; i < particleAttempts; i++) {
             const angle = Math.random() * Math.PI * 2;
             const distance = Math.sqrt(Math.random()) * CONFIG.failure.effectRadius;
             const particleX = Math.round(x + Math.cos(angle) * distance);
@@ -451,12 +459,13 @@
     function createRadiationAndFallout(x, y) {
         if (typeof tryCreate !== "function") return;
 
-        const radius = CONFIG.failure.effectRadius;
+        const radius = Math.min(CONFIG.failure.effectRadius, CONFIG.failure.maxFailureEffectRadius);
 
         // These are the existing Sandboxels radiation and fallout elements.
         // They use their own in-game behavior and reactions.
         if (CONFIG.failure.radiationEnabled && elements.radiation) {
-            for (let i = 0; i < CONFIG.failure.radiationParticleAttempts; i++) {
+            const attempts = Math.min(CONFIG.failure.radiationParticleAttempts, CONFIG.failure.maxRadiationParticlesPerFailure);
+            for (let i = 0; i < attempts; i++) {
                 const angle = Math.random() * Math.PI * 2;
                 const distance = Math.sqrt(Math.random()) * radius;
                 tryCreate(
@@ -468,7 +477,8 @@
         }
 
         if (CONFIG.failure.falloutEnabled && elements.fallout) {
-            for (let i = 0; i < CONFIG.failure.falloutParticleAttempts; i++) {
+            const attempts = Math.min(CONFIG.failure.falloutParticleAttempts, CONFIG.failure.maxFalloutParticlesPerFailure);
+            for (let i = 0; i < attempts; i++) {
                 const angle = Math.random() * Math.PI * 2;
                 const distance = Math.sqrt(Math.random()) * radius;
                 const falloutX = Math.round(x + Math.cos(angle) * distance);
@@ -499,7 +509,7 @@
                 explodeAt(
                     uraniumPixel.x,
                     uraniumPixel.y,
-                    CONFIG.failure.effectRadius,
+                    Math.min(CONFIG.failure.effectRadius, CONFIG.failure.maxExplosionRadius),
                     CONFIG.failure.explosionElement
                 );
             }
