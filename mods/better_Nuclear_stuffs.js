@@ -32,7 +32,7 @@
     // change the values to tune the mod.
 
     const CONFIG = {
-        version: "0.6.0",
+        version: "0.7.0",
 
         temperature: {
             uraniumOverdriveF: 650,
@@ -107,6 +107,12 @@
             aftermathParticleAttempts: 36,
             aftermathEnabled: true,
             explosionEnabled: true,
+
+            // Use Sandboxels' built-in radioactive elements for game effects.
+            radiationEnabled: true,
+            radiationParticleAttempts: 24,
+            falloutEnabled: true,
+            falloutParticleAttempts: 48,
 
             wreckageElement: "nuclear_wreckage"
         },
@@ -442,6 +448,36 @@
         }
     }
 
+    function createRadiationAndFallout(x, y) {
+        if (typeof tryCreate !== "function") return;
+
+        const radius = CONFIG.failure.effectRadius;
+
+        // These are the existing Sandboxels radiation and fallout elements.
+        // They use their own in-game behavior and reactions.
+        if (CONFIG.failure.radiationEnabled && elements.radiation) {
+            for (let i = 0; i < CONFIG.failure.radiationParticleAttempts; i++) {
+                const angle = Math.random() * Math.PI * 2;
+                const distance = Math.sqrt(Math.random()) * radius;
+                tryCreate(
+                    "radiation",
+                    Math.round(x + Math.cos(angle) * distance),
+                    Math.round(y + Math.sin(angle) * distance)
+                );
+            }
+        }
+
+        if (CONFIG.failure.falloutEnabled && elements.fallout) {
+            for (let i = 0; i < CONFIG.failure.falloutParticleAttempts; i++) {
+                const angle = Math.random() * Math.PI * 2;
+                const distance = Math.sqrt(Math.random()) * radius;
+                const falloutX = Math.round(x + Math.cos(angle) * distance);
+                const falloutY = Math.round(y - Math.random() * radius * 0.65 + Math.sin(angle) * distance * 0.35);
+                tryCreate("fallout", falloutX, falloutY);
+            }
+        }
+    }
+
     function triggerReactorFailure(uraniumPixel) {
         if (uraniumPixel._bnFailureHandled) return;
         uraniumPixel._bnFailureHandled = true;
@@ -469,6 +505,7 @@
             }
 
             createFailureAftermath(uraniumPixel.x, uraniumPixel.y);
+            createRadiationAndFallout(uraniumPixel.x, uraniumPixel.y);
         }
 
         // Collapse the whole connected fuel cluster into hot game wreckage.
@@ -869,6 +906,36 @@
             set: value => { CONFIG.failure.aftermathParticleAttempts = value; }
         },
         {
+            key: "radiationParticles",
+            label: "Radiation particle amount",
+            type: "range",
+            min: 0, max: 100, step: 2,
+            get: () => CONFIG.failure.radiationParticleAttempts,
+            set: value => { CONFIG.failure.radiationParticleAttempts = value; }
+        },
+        {
+            key: "falloutParticles",
+            label: "Fallout particle amount",
+            type: "range",
+            min: 0, max: 150, step: 2,
+            get: () => CONFIG.failure.falloutParticleAttempts,
+            set: value => { CONFIG.failure.falloutParticleAttempts = value; }
+        },
+        {
+            key: "radiationEnabled",
+            label: "Enable radiation release",
+            type: "checkbox",
+            get: () => CONFIG.failure.radiationEnabled,
+            set: value => { CONFIG.failure.radiationEnabled = value; }
+        },
+        {
+            key: "falloutEnabled",
+            label: "Enable fallout release",
+            type: "checkbox",
+            get: () => CONFIG.failure.falloutEnabled,
+            set: value => { CONFIG.failure.falloutEnabled = value; }
+        },
+        {
             key: "explosionElement",
             label: "Explosion effect element",
             type: "select",
@@ -969,7 +1036,8 @@
 
         const groups = {
             overdriveF: "Reactor & Power",
-            explosionRadius: "Failure Effects"
+            explosionRadius: "Failure Effects",
+            radiationParticles: "Radiation & Fallout"
         };
 
         function renderValue(option, value) {
@@ -1088,6 +1156,10 @@
             CONFIG.failure.explosionElement = "fire";
             CONFIG.failure.explosionEnabled = true;
             CONFIG.failure.aftermathEnabled = true;
+            CONFIG.failure.radiationEnabled = true;
+            CONFIG.failure.radiationParticleAttempts = 24;
+            CONFIG.failure.falloutEnabled = true;
+            CONFIG.failure.falloutParticleAttempts = 48;
             syncTemperatureSettings();
             if (typeof saveSettings === "function") saveSettings();
             refreshControls();
