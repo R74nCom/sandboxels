@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Genesis ROM Inspector</title>
+<style>
+:root{color-scheme:dark;font:16px system-ui;background:#10131b;color:#e8edf7}
+body{max-width:760px;margin:32px auto;padding:0 16px}
+main{background:#1a2030;border:1px solid #34405a;border-radius:14px;padding:20px}
+input,button{font:inherit;padding:12px;border-radius:9px}
+button{background:#4778dc;color:white;border:0;margin-top:12px}
+pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#0b0e15;padding:14px;border-radius:9px}
+small{color:#aebbd2}
+</style>
+</head>
+<body><main>
+<h1>Genesis ROM Inspector</h1>
+<p>Select a local .bin/.gen file to inspect its header, size, and checksum. The file stays in your browser; this page does not upload it.</p>
+<input id="rom" type="file" accept=".bin,.gen,.md,.smd">
+<button id="inspect">Inspect ROM</button>
+<pre id="out">Waiting for a ROM…</pre>
+<small>Inspector only: it does not extract or redistribute game code, graphics, music, or other ROM contents.</small>
+</main>
+<script>
+const $=id=>document.getElementById(id);
+function u32(v){return (v>>>0).toString(16).toUpperCase().padStart(8,"0")}
+$("inspect").addEventListener("click",async()=>{
+ const f=$("rom").files[0]; if(!f){$("out").textContent="Choose a ROM first.";return}
+ const b=new Uint8Array(await f.arrayBuffer());
+ const view=new DataView(b.buffer,b.byteOffset,b.byteLength);
+ const text=(o,n)=>Array.from(b.slice(o,o+n),x=>x>=32&&x<=126?String.fromCharCode(x):".").join("");
+ let sum=0; for(let i=0;i+1<b.length;i+=2) sum=(sum+((b[i]<<8)|b[i+1]))>>>0;
+ const fields=[
+  ["File",f.name],["Bytes",b.length],["Even byte length",b.length%2===0],
+  ["Console header",text(0x100,0x10)],["Domestic title",text(0x120,0x30).trim()],
+  ["International title",text(0x150,0x30).trim()],
+  ["Checksum field",b.length>=0x190?"0x"+view.getUint16(0x18e).toString(16).toUpperCase().padStart(4,"0"):"Header truncated"],
+  ["Calculated 16-bit word sum","0x"+(sum&0xffff).toString(16).toUpperCase().padStart(4,"0")],
+  ["Initial stack pointer",b.length>=4?"0x"+u32(view.getUint32(0)):"Header truncated"],
+  ["Reset vector",b.length>=8?"0x"+u32(view.getUint32(4)):"Header truncated"]
+ ];
+ $("out").textContent=fields.map(([k,v])=>k+": "+v).join("\n");
+});
+</script></body></html>
