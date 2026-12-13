@@ -1,15 +1,19 @@
 # Roblox Genesis Lab
 
-A Roblox-native 16-bit console-emulation experiment scaffold.
+A Roblox-native Sega Genesis / Mega Drive emulator research project for homebrew and otherwise authorized test ROMs. Rendering is GUI-only; no MeshParts or mesh APIs are used.
 
-## Layout
-- `tools/rom-inspector.html`: browser-side ROM header/size/checksum inspector. It does not copy ROM contents into source code.
-- `studio/ReplicatedStorage/Genesis/Bus.lua`: memory-bus interface and cartridge metadata contract.
-- `studio/ReplicatedStorage/Genesis/Video.lua`: Roblox GUI framebuffer renderer (no Mesh APIs).
-- `studio/StarterPlayer/StarterPlayerScripts/GenesisControls.client.lua`: touch controls and keyboard input.
-- `studio/ServerScriptService/GenesisBootstrap.server.lua`: initializes the project folders and status.
+## Current implementation
+- Browser ROM inspector: checks header, size, and checksum locally.
+- Bus.lua: big-endian cartridge reads and 24-bit address handling.
+- M68K.lua: initial Motorola 68000 interpreter subset (reset vectors, branches, MOVEQ, quick arithmetic, stack/control-flow instructions, and selected system instructions).
+- Machine.lua: instruction-budget scheduler.
+- Video.lua: basic GUI framebuffer output.
+- GenesisControls.client.lua: keyboard and touch input.
 
-This is a starter architecture, not a completed 68000/Z80/VDP emulator. A complete compatible emulator requires CPU instruction execution, cartridge mapping, VDP modes/DMA/sprites, audio synthesis, and timing. Use homebrew or otherwise authorized test ROMs when developing the emulator.
+## Compatibility status
+This is an early emulator core, NOT a game-compatible Genesis emulator yet. The 68000 opcode set is incomplete; the Z80, VDP tile/sprite pipeline, PSG, YM2612, DMA, interrupts, controller I/O, and accurate timing remain unimplemented. Unsupported opcodes raise an error. Commercial games are not expected to boot.
+
+Use homebrew or otherwise authorized ROMs. No commercial ROMs, game code, or game assets are included.
 
 ## Install
-Copy the contents of `studio/` into the matching Roblox services. Keep the `Genesis` folder in ReplicatedStorage.
+Copy studio/ into the matching Roblox services. Keep the Genesis folder in ReplicatedStorage and put GenesisBootstrap.server.lua in ServerScriptService.
